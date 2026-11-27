@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F4F5F7">
+<title>定投账本</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css?v=stock-quotes">
+<script src="./config.js?v=supabase"></script>
+<script type="module" src="./app.mjs?v=supabase"></script>
+</head>
+<body>
+<aside class="sidebar" aria-label="账本导航">
+  <div class="sidebar-head"><a class="brand" href="./"><span class="mark" data-icon="book-open"></span><span class="rail-label">定投账本</span></a><button id="toggle-sidebar" class="icon-button" data-icon="panel-left-close" aria-label="折叠侧栏" aria-expanded="true"></button></div>
+  <div id="asset-nav" hidden><nav class="overview-nav" aria-label="概览"><button id="show-overview" class="asset-nav-item" data-icon="layout-dashboard" aria-label="资产概览" title="资产概览"><span class="rail-label">资产概览</span></button></nav><div class="nav-head"><span class="rail-label">资产列表</span><button id="add-asset" class="icon-button" data-icon="plus" aria-label="添加资产" title="添加资产"></button></div><nav id="assets" aria-label="资产列表"></nav></div>
+  <div class="sidebar-foot"><span id="mode"></span><button id="logout" class="quiet" hidden>退出登录</button></div>
+</aside>
+<main class="wrap">
+<section id="auth" class="panel gate" hidden>
+  <h1>登录账本</h1>
+  <form id="login"><label>邮箱<input name="email" type="email" required autocomplete="username"></label><label>密码<input name="password" type="password" required autocomplete="current-password"></label><button class="primary">登录</button></form>
+</section>
+<p id="status" role="status" hidden></p>
+<section id="workspace" hidden>
+  <div class="pagehead"><h1 id="view-title">资产概览</h1><div id="backup-tools" class="tools"><button id="import" class="quiet">导入备份</button><button id="export" class="quiet">导出备份</button><input id="backup" type="file" accept=".json,application/json" hidden></div></div>
+  <section id="local-migration" class="panel empty" hidden>
+    <h2>迁移本机账本</h2>
+    <p id="migration-count"></p>
+    <button id="migrate" class="primary">迁移到云端</button>
+  </section>
+  <section id="empty" class="panel empty" hidden><h2>还没有资产</h2><p>添加 BTC、QQQM、VOO 或其他资产，开始记录交易。</p><button id="first-asset" class="primary">添加第一项资产</button></section>
+  <section id="overview" hidden>
+    <p class="overview-note">按计价币种汇总。持仓成本根据历史成交计算，已实现盈亏来自已卖出的份额。</p>
+    <div id="portfolio"></div>
+  </section>
+  <section id="btc-quote" class="panel market-quote" aria-labelledby="quote-title" hidden>
+    <div class="history-head"><h2 id="quote-title">BTC 行情</h2><button id="refresh-quote" class="quiet icon-button" data-icon="refresh-cw" aria-label="刷新行情" title="刷新行情"></button></div>
+    <div id="market-quotes"></div>
+  </section>
+  <section id="detail" hidden>
+    <div class="assethead"><div class="asset-identity"><span id="asset-tile" class="asset-tile" aria-hidden="true"></span><div><h2 id="asset-title"></h2><span id="currency" class="currency"></span></div></div><div class="tools"><button id="delete-asset" class="quiet danger">删除资产</button><button id="add-trade" class="primary">记一笔</button></div></div>
+    <div id="metrics" class="metrics"></div>
+    <section class="panel history"><div class="history-head"><h2>交易记录</h2><span id="count"></span></div><div id="table-area" class="scroller" tabindex="0" aria-label="交易记录表格"><table><thead><tr><th>日期</th><th>方向</th><th>份额</th><th>成交价</th><th>较上笔</th><th>成交金额</th><th>手续费</th><th>已实现盈亏</th><th>操作</th><th class="trade-enabled">生效</th></tr></thead><tbody id="rows"></tbody></table></div><p id="no-trades" class="empty">暂无交易记录。</p></section>
+    <details><summary>计算口径</summary><p>持仓均价使用移动加权平均法。以计价币种支付的手续费计入买入实付金额或从卖出所得扣除。以资产支付的手续费从买入到账份额中扣除，或在卖出时一并扣减持仓。卖出已实现盈亏为实收金额减去扣减份额的成本。累计手续费按成交价折算为计价币种。</p><p>净回本价 =（当前持仓成本 − 历史累计已实现盈亏）÷ 当前份额。清仓后不显示净回本价，历史盈亏继续计入同一资产。只有勾选生效的记录参与计算。涨跌幅以该资产上一笔生效的交易为基准，同日按录入顺序计算。</p></details>
+  </section>
+</section>
+</main>
+<div id="toast" role="status" hidden><span id="toast-text"></span></div>
+<dialog id="editor">
+<form id="edit-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close" class="icon-button" data-icon="x" aria-label="关闭"></button></div><div id="fields" class="fields"></div><p id="form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" id="cancel" class="quiet">取消</button><button id="submit" class="primary">保存</button></div></form>
+</dialog>
+<dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-text">
+  <form method="dialog">
+    <h2 id="confirmation-title"></h2>
+    <p id="confirmation-text"></p>
+    <div class="dialog-actions">
+      <button class="quiet" value="cancel" autofocus>取消</button>
+      <button class="primary" value="confirm">确定</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
