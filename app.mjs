@@ -1,4 +1,4 @@
-import { calculate, empty, uid, validate, summarizePortfolio, tradeAmounts } from './ledger.mjs?v=trade-enabled';
+import { calculate, empty, uid, validate, summarizePortfolio, tradeAmounts, compareCostMethods } from './ledger.mjs?v=average-lifo';
 
 const $ = id => document.getElementById(id);
 const config = window.DCA_CONFIG || {};
@@ -295,6 +295,57 @@ function renderOverviewPnl() {
   }
 }
 
+let costComparison;
+
+function renderCostValuation() {
+  if (!costComparison) return;
+  const { asset, holding, entries } = costComparison;
+  const quote = supportsQuote(asset) ? marketQuotes.get(asset.symbol) : undefined;
+  for (const { cost, cell } of entries) {
+    const pnl = holding === 0 ? 0 : quote ? holding * quote.price - cost : null;
+    cell.textContent = format(pnl);
+    cell.className = tone(pnl);
+  }
+  $('cost-quote-note').textContent = !holding ? '当前无持仓' : !quote ? '暂无可用报价' :
+    `成交于 ${quoteTime.format(quote.time)}${quoteErrors.has(asset.symbol) ? ' · 使用上次报价' : ''}`;
+}
+
+function renderCostComparison(asset, totals, methods) {
+  $('cost-methods-currency').textContent = asset.currency;
+  const entries = [];
+  $('cost-method-rows').replaceChildren(...methods.map(method => {
+    const row = element('tr');
+    const name = element('th', method.name);
+    name.scope = 'row';
+    const cell = element('td');
+    row.append(name, element('td', format(method.cost)), element('td', format(method.average, price)),
+      element('td', format(method.realized), tone(method.realized)), cell);
+    entries.push({ cost: method.cost, cell });
+    return row;
+  }));
+  costComparison = { asset, holding: totals.holding, entries };
+  renderCostValuation();
+}
+
+function saleComparison(trade, methods) {
+  const cell = element('td');
+  if (trade.profit === null) {
+    cell.textContent = '—';
+    return cell;
+  }
+  const disclosure = element('details', undefined, 'sale-comparison');
+  disclosure.append(element('summary', format(trade.profit), tone(trade.profit)));
+  const list = element('dl');
+  for (const method of methods) {
+    const result = method.sales.get(trade.id);
+    const outcome = element('dd', `成本 ${format(result.cost)} · 盈亏 ${format(result.profit)}`, tone(result.profit));
+    list.append(element('dt', method.name), outcome);
+  }
+  disclosure.append(list);
+  cell.append(disclosure);
+  return cell;
+}
+
 function renderQuote() {
   const content = $('market-quotes');
   content.replaceChildren(...displayedQuotes.map(({ asset, totals }) => {
@@ -323,6 +374,7 @@ function renderQuote() {
   $('refresh-quote').disabled = quoteLoading;
   $('refresh-quote').setAttribute('aria-busy', String(quoteLoading));
   renderOverviewPnl();
+  renderCostValuation();
 }
 
 async function fetchBtcQuote() {
@@ -438,6 +490,7 @@ function render() {
   $('empty').hidden = book.assets.length > 0 || canMigrate;
   $('overview').hidden = Boolean(asset) || book.assets.length === 0;
   $('detail').hidden = !asset;
+  costComparison = undefined;
   showMarketQuotes(asset);
   if (!asset) { lastAsset = undefined; renderOverview(); return; }
   const swap = lastAsset !== asset.id;
@@ -451,6 +504,8 @@ function render() {
   $('rows').classList.add('rows-in');
   $('asset-tile').textContent = initials(asset.symbol);
   const totals = calculate(asset.trades);
+  const methods = compareCostMethods(totals);
+  renderCostComparison(asset, totals, methods);
   $('asset-title').textContent = asset.symbol;
   $('currency').textContent = asset.currency;
   const metrics = [
@@ -504,7 +559,7 @@ function render() {
     row.classList.toggle('trade-disabled', !checkbox.checked);
     row.append(sideCell, quantity, element('td', format(trade.price, price)),
       element('td', format(trade.change, percent), tone(trade.change)), gross,
-      element('td', `${format(trade.fee, number)} ${feeUnit}`), element('td', format(trade.profit), tone(trade.profit)));
+      element('td', `${format(trade.fee, number)} ${feeUnit}`), saleComparison(trade, methods));
     const actions = element('td');
     actions.append(button('编辑', () => { row.dataset.selected = ''; editTrade(asset, trade); }), button('删除', async () => {
       if (await confirmAction('删除交易', `删除 ${trade.date} 这笔记录？`)) perform(draft => {

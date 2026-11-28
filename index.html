@@ -9,9 +9,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=stock-quotes">
+<link rel="stylesheet" href="./styles.css?v=cost-methods-stock-quotes">
 <script src="./config.js?v=supabase"></script>
-<script type="module" src="./app.mjs?v=supabase"></script>
+<script type="module" src="./app.mjs?v=average-lifo"></script>
 </head>
 <body>
 <aside class="sidebar" aria-label="账本导航">
@@ -44,6 +44,13 @@
   <section id="detail" hidden>
     <div class="assethead"><div class="asset-identity"><span id="asset-tile" class="asset-tile" aria-hidden="true"></span><div><h2 id="asset-title"></h2><span id="currency" class="currency"></span></div></div><div class="tools"><button id="delete-asset" class="quiet danger">删除资产</button><button id="add-trade" class="primary">记一笔</button></div></div>
     <div id="metrics" class="metrics"></div>
+    <section class="panel cost-methods" aria-labelledby="cost-methods-title">
+      <div class="history-head"><h2 id="cost-methods-title">成本口径对比</h2><span id="cost-methods-currency"></span></div>
+      <div class="scroller cost-methods-scroll" tabindex="0" role="region" aria-label="成本口径对比表">
+        <table><thead><tr><th scope="col">口径</th><th scope="col">持仓成本</th><th scope="col">持仓均价</th><th scope="col">累计已实现盈亏</th><th scope="col">未实现盈亏</th></tr></thead><tbody id="cost-method-rows"></tbody></table>
+      </div>
+      <p id="cost-quote-note" class="market-quote-status"></p>
+    </section>
     <section class="panel history"><div class="history-head"><h2>交易记录</h2><span id="count"></span></div><div id="table-area" class="scroller" tabindex="0" aria-label="交易记录表格"><table><thead><tr><th>日期</th><th>方向</th><th>份额</th><th>成交价</th><th>较上笔</th><th>成交金额</th><th>手续费</th><th>已实现盈亏</th><th>操作</th><th class="trade-enabled">生效</th></tr></thead><tbody id="rows"></tbody></table></div><p id="no-trades" class="empty">暂无交易记录。</p></section>
     <details><summary>计算口径</summary><p>持仓均价使用移动加权平均法。以计价币种支付的手续费计入买入实付金额或从卖出所得扣除。以资产支付的手续费从买入到账份额中扣除，或在卖出时一并扣减持仓。卖出已实现盈亏为实收金额减去扣减份额的成本。累计手续费按成交价折算为计价币种。</p><p>净回本价 =（当前持仓成本 − 历史累计已实现盈亏）÷ 当前份额。清仓后不显示净回本价，历史盈亏继续计入同一资产。只有勾选生效的记录参与计算。涨跌幅以该资产上一笔生效的交易为基准，同日按录入顺序计算。</p></details>
   </section>

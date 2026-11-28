@@ -245,3 +245,13 @@ th.trade-enabled, td.trade-enabled { text-align: center; }
 .market-quote-row { border-top: 1px solid var(--line); }
 .market-symbol { margin: 12px 20px 0; font: 600 13px var(--mono); }
 .market-quote-row .portfolio-metrics { padding-block: 8px 12px; }
+.cost-methods { margin-bottom: 20px; }
+.cost-methods-scroll th:nth-child(2), .cost-methods-scroll td:nth-child(2) { text-align: right; }
+.cost-methods-scroll tbody th { background: none; color: var(--ink); }
+.cost-methods-scroll td { font: 400 13px var(--mono); }
+.cost-methods .market-quote-status { padding-top: 10px; }
+.sale-comparison { margin: 0; font-size: inherit; }
+.sale-comparison summary { list-style-position: inside; }
+.sale-comparison dl { margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.sale-comparison dt { color: var(--soft); }
+.sale-comparison dd { margin: 2px 0 6px; }

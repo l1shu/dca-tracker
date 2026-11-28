@@ -26,7 +26,7 @@ export function calculate(trades) {
     if (trade.enabled === false) {
       return { ...trade, gross, profit: null, change: null, cash, netQuantity: fromUnits(quantity) };
     }
-    let profit = null;
+    let profit = null, soldCost = null;
     if (trade.side === 'buy') {
       if (quantity <= 0) throw new Error(`${trade.date} 的买入手续费必须小于成交份额。`);
       units += quantity;
@@ -34,7 +34,7 @@ export function calculate(trades) {
       buys += gross;
     } else {
       if (quantity > units) throw new Error(`${trade.date} 的卖出份额超过当时持仓，请检查买入记录是否生效，或调整交易日期及份额。`);
-      const soldCost = cost * (Number(quantity) / Number(units));
+      soldCost = cost * (Number(quantity) / Number(units));
       profit = cash - soldCost;
       realized += profit;
       units -= quantity;
@@ -44,7 +44,7 @@ export function calculate(trades) {
     fees += feeValue;
     const change = previous === null ? null : trade.price / previous - 1;
     previous = trade.price;
-    return { ...trade, gross, profit, change, cash, netQuantity: fromUnits(quantity) };
+    return { ...trade, gross, profit, soldCost, change, cash, netQuantity: fromUnits(quantity) };
   });
   const holding = fromUnits(units);
   return {
@@ -53,6 +53,42 @@ export function calculate(trades) {
     breakeven: holding ? (cost - realized) / holding : null,
     rows: rows.reverse()
   };
+}
+
+export function compareCostMethods(average) {
+  const chronological = [...average.rows].reverse().filter(trade => trade.enabled !== false);
+  const methods = [
+    { name: '移动加权平均', ...average, sales: new Map(chronological
+      .filter(trade => trade.side === 'sell')
+      .map(trade => [trade.id, { cost: trade.soldCost, profit: trade.profit }])) }
+  ];
+  const lots = [];
+  const sales = new Map();
+  let realized = 0;
+  for (const trade of chronological) {
+    const { units, cash } = tradeAmounts(trade);
+    if (trade.side === 'buy') {
+      lots.push({ units, cost: cash });
+      continue;
+    }
+    let remaining = units, cost = 0;
+    while (remaining > 0n) {
+      const lot = lots.at(-1);
+      const taken = remaining < lot.units ? remaining : lot.units;
+      const allocated = taken === lot.units ? lot.cost : lot.cost * (Number(taken) / Number(lot.units));
+      cost += allocated;
+      remaining -= taken;
+      lot.units -= taken;
+      lot.cost -= allocated;
+      if (lot.units === 0n) lots.pop();
+    }
+    const profit = cash - cost;
+    realized += profit;
+    sales.set(trade.id, { cost, profit });
+  }
+  const cost = lots.reduce((sum, lot) => sum + lot.cost, 0);
+  methods.push({ name: 'LIFO', cost, realized, average: average.holding ? cost / average.holding : null, sales });
+  return methods;
 }
 
 export function summarizePortfolio(assets) {
