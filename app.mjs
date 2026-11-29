@@ -266,7 +266,8 @@ const quoteTime = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
   timeZoneName: 'short'
 });
-const marketSymbols = ['BTC', 'VOO', 'QQQM'];
+const cryptoSymbols = ['BTC', 'ETH'];
+const marketSymbols = [...cryptoSymbols, 'VOO', 'QQQM'];
 const marketQuotes = new Map();
 const quoteErrors = new Map();
 let displayedQuotes = [];
@@ -275,7 +276,7 @@ let quoteRequestedAt = 0;
 let quoteRequestId = 0;
 
 function supportsQuote(asset) {
-  return asset.currency === 'USD' && marketSymbols.includes(asset.symbol) && (asset.symbol === 'BTC' || cloud);
+  return asset.currency === 'USD' && marketSymbols.includes(asset.symbol) && (cryptoSymbols.includes(asset.symbol) || cloud);
 }
 
 function renderOverviewPnl() {
@@ -352,7 +353,7 @@ function renderQuote() {
     const { symbol } = asset;
     const quote = marketQuotes.get(symbol);
     const error = quoteErrors.get(symbol);
-    const value = quote ? quote.price * totals.holding : null;
+    const value = quote && totals ? quote.price * totals.holding : null;
     const pnl = value === null ? null : value - totals.cost;
     const row = element('section', undefined, 'market-quote-row');
     const metrics = element('dl', undefined, 'portfolio-metrics');
@@ -363,7 +364,7 @@ function renderQuote() {
       pair.append(element('dt', label), element('dd', format(amount), color));
       metrics.append(pair);
     }
-    const source = symbol === 'BTC' ? 'Coinbase' : 'Alpaca · IEX 单交易所';
+    const source = cryptoSymbols.includes(symbol) ? 'Coinbase' : 'Alpaca · IEX 单交易所';
     const status = quote ? `${source} · 成交于 ${quoteTime.format(quote.time)}${error ? ' · 更新失败，显示上次报价' : ''}` :
       error === 'not_configured' ? 'Alpaca 行情密钥尚未配置。' :
       error === 'provider_auth' ? 'Alpaca 拒绝了行情请求，请检查密钥。' :
@@ -377,13 +378,13 @@ function renderQuote() {
   renderCostValuation();
 }
 
-async function fetchBtcQuote() {
-  const response = await fetch('https://api.exchange.coinbase.com/products/BTC-USD/ticker', {
+async function fetchCryptoQuote(symbol) {
+  const response = await fetch(`https://api.exchange.coinbase.com/products/${symbol}-USD/ticker`, {
     cache: 'no-store', signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) throw new Error('Coinbase quote request failed');
   const data = await response.json();
-  return { quotes: { BTC: { price: Number(data.price), time: data.time } } };
+  return { quotes: { [symbol]: { price: Number(data.price), time: data.time } } };
 }
 
 async function fetchStockQuotes() {
@@ -399,10 +400,11 @@ async function refreshQuote(force = false) {
   quoteLoading = true;
   const run = ++quoteRequestId;
   renderQuote();
-  const supported = book.assets.filter(supportsQuote).map(asset => asset.symbol);
-  const stocks = supported.filter(symbol => symbol !== 'BTC');
-  const requests = [];
-  if (supported.includes('BTC')) requests.push([['BTC'], fetchBtcQuote()]);
+  const supported = new Set(book.assets.filter(supportsQuote).map(asset => asset.symbol));
+  supported.add('ETH');
+  const stocks = [...supported].filter(symbol => !cryptoSymbols.includes(symbol));
+  const requests = cryptoSymbols.filter(symbol => supported.has(symbol))
+    .map(symbol => [[symbol], fetchCryptoQuote(symbol)]);
   if (stocks.length) requests.push([stocks, fetchStockQuotes()]);
   await Promise.all(requests.map(async ([symbols, pending]) => {
     let result;
@@ -428,9 +430,12 @@ async function refreshQuote(force = false) {
 
 function showMarketQuotes(asset) {
   const panel = $('btc-quote');
-  displayedQuotes = (asset ? [asset] : book.assets).filter(supportsQuote)
-    .sort((a, b) => marketSymbols.indexOf(a.symbol) - marketSymbols.indexOf(b.symbol))
-    .map(item => ({ asset: item, totals: calculate(item.trades) }));
+  const assets = (asset ? [asset] : book.assets).filter(supportsQuote);
+  displayedQuotes = assets.map(item => ({ asset: item, totals: calculate(item.trades) }));
+  if (!asset && !assets.some(item => item.symbol === 'ETH')) {
+    displayedQuotes.push({ asset: { symbol: 'ETH', currency: 'USD' }, totals: null });
+  }
+  displayedQuotes.sort((a, b) => marketSymbols.indexOf(a.asset.symbol) - marketSymbols.indexOf(b.asset.symbol));
   panel.hidden = !displayedQuotes.length;
   if (panel.hidden) return;
   $('quote-title').textContent = asset ? `${asset.symbol} 行情` : '最新行情';
